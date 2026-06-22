@@ -4,9 +4,7 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "lib": ["esnext", "dom"],
-    "typeRoots": [
-      "./node_modules/@webgpu/types"
-    ],
+    "types": ["@webgpu/types"],
     "outDir": "dist/",
     "rootDir": "./src",
     "sourceMap": true,
