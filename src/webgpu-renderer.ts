@@ -6,7 +6,7 @@ export interface WebGPURendererOptions {
 }
 
 export class WebGPURenderer {
-  device!: GPUDevice;
+  device: GPUDevice;
   canvas: HTMLCanvasElement;
   context: GPUCanvasContext;
   colorFormat: GPUTextureFormat;
@@ -17,7 +17,8 @@ export class WebGPURenderer {
   depthStencilTexture?: GPUTexture;
   msaaColorTexture?: GPUTexture;
 
-  constructor(options: WebGPURendererOptions) {
+  constructor(device: GPUDevice, options: WebGPURendererOptions) {
+    this.device = device;
     this.canvas = options.canvas ?? document.createElement('canvas');
     this.context = this.canvas.getContext("webgpu") as GPUCanvasContext;
     this.colorFormat = navigator.gpu?.getPreferredCanvasFormat();
@@ -26,53 +27,11 @@ export class WebGPURenderer {
     this.depthStencilUsage = options.depthStencilUsage ?? GPUTextureUsage.RENDER_ATTACHMENT;
     this.sampleCount = options.sampleCount ?? 1;
 
-    this.initGpu(options);
-  }
-
-  async initGpu(options: WebGPURendererOptions) {
-    const canvas = options.canvas;
-
-    // Create the WebGPU device
-    const adapter = await navigator.gpu?.requestAdapter();
-    const device = await adapter?.requestDevice();
-    if (!device) {
-      console.log("Unable to create WebGPU device.");
-      return;
-    }
-    this.device = device;
-
     // Set up the canvas context
     this.context.configure({
       device: this.device,
       format: this.colorFormat,
     });
-
-    // Start listening for resize events
-    ResizeHandler.observe(this.canvas, (width, height) => {
-      this.onResize(width, height);
-      this.reallocateRenderpassTargets(this.canvas.width, this.canvas.height);
-    });
-
-    // Initialize resources for the app
-    await this.onInit();
-
-    // Start the render loop
-    let lastFrame = performance.now();
-    const rafCallback = (timestamp: number) => {
-      // Always queue up another frame
-      requestAnimationFrame(rafCallback);
-
-      // Figure out the delta from the last frame.
-      const delta = timestamp - lastFrame;
-      lastFrame = timestamp;
-      // Skip long frames because they likely mean that the user switched away from the tab for a while.
-      if (delta > 1000) {
-        return;
-      }
-
-      this.onFrame(timestamp, delta);
-    };
-    requestAnimationFrame(rafCallback);
   }
 
   reallocateRenderpassTargets(width: number, height: number) {
@@ -104,13 +63,6 @@ export class WebGPURenderer {
       });
     }
   }
-
-  // Override these with app-specific logic
-  async onInit() {}
-
-  onResize(width: number, height: number) {}
-
-  onFrame(timestamp: number, delta: number) {}
 }
 
 /**
@@ -169,4 +121,63 @@ export class ResizeHandler {
     this.#observer?.unobserve(element);
     this.#elementCallbacks?.delete(element);
   }
+}
+
+export interface WebGPUAppCallbacks {
+  onInit(gpu: WebGPURenderer): void;
+  onResize(gpu: WebGPURenderer, width: number, height: number): void;
+  onFrame(gpu: WebGPURenderer, timestamp: number, delta: number): void;
+}
+
+export class WebGPUApp implements WebGPUAppCallbacks {
+  static async Begin<AppType extends WebGPUAppCallbacks>(appType: new(gpu: WebGPURenderer) => AppType, options: WebGPURendererOptions = {}) {
+    // Create the WebGPU device
+    const adapter = await navigator.gpu?.requestAdapter();
+    const device = await adapter?.requestDevice();
+    if (!device) {
+      console.log("Unable to create WebGPU device.");
+      return;
+    }
+
+    const gpu = new WebGPURenderer(device, options);
+
+    const app = new appType(gpu);
+
+    await app.onInit(gpu);
+
+    // Start listening for resize events
+    ResizeHandler.observe(gpu.canvas, (width, height) => {
+      app.onResize(gpu, width, height);
+      gpu.reallocateRenderpassTargets(gpu.canvas.width, gpu.canvas.height);
+    });
+
+    // Start the render loop
+    let lastFrame = performance.now();
+    const rafCallback = (timestamp: number) => {
+      // Always queue up another frame
+      requestAnimationFrame(rafCallback);
+
+      // Figure out the delta from the last frame.
+      const delta = timestamp - lastFrame;
+      lastFrame = timestamp;
+      // Skip long frames because they likely mean that the user switched away from the tab for a while.
+      if (delta > 1000) {
+        return;
+      }
+
+      app.onFrame(gpu, timestamp, delta);
+    };
+    requestAnimationFrame(rafCallback);
+  }
+
+  constructor(public gpu: WebGPURenderer) {}
+
+  async onInit(gpu: WebGPURenderer) {}
+
+  onResize(gpu: WebGPURenderer, width: number, height: number) {
+    gpu.canvas.width = width;
+    gpu.canvas.height = height;
+  }
+
+  onFrame(gpu: WebGPURenderer, timestamp: number, delta: number) {}
 }

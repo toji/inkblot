@@ -1,33 +1,23 @@
-import { WebGPURenderer } from "./webgpu-renderer.ts";
-
-class WebGPUDemo extends WebGPURenderer {
-  async onInit() {
-
-  }
-
-  onResize(width: number, height: number) {
-    this.canvas.width = width;
-    this.canvas.height = height;
-  }
-
-  onFrame(timestamp: number, delta: number) {
-    const colorTexture = this.context.getCurrentTexture();
-
-    const commandEncoder = this.device.createCommandEncoder();
-    const renderPass = commandEncoder.beginRenderPass({
-      colorAttachments: [{
-        view: colorTexture,
-        loadOp: 'clear',
-        clearValue: [0, Math.sin(timestamp / 1000), 1, 1],
-        storeOp: 'store',
-      }],
-    });
-    renderPass.end();
-    this.device.queue.submit([commandEncoder.finish()]);
-  }
-}
+import { WebGPUApp, WebGPURenderer } from "./webgpu-renderer.ts";
 
 (function main() {
-  const canvas = document.querySelector("canvas") as HTMLCanvasElement;
-  const renderer = new WebGPUDemo({ canvas });
+  WebGPUApp.Begin(class extends WebGPUApp {
+    onFrame(gpu: WebGPURenderer, timestamp: number, delta: number) {
+      const colorTexture = gpu.context.getCurrentTexture();
+
+      const commandEncoder = gpu.device.createCommandEncoder();
+      const renderPass = commandEncoder.beginRenderPass({
+        colorAttachments: [{
+          view: colorTexture,
+          loadOp: 'clear',
+          clearValue: [0, Math.sin(timestamp / 1000), 1, 1],
+          storeOp: 'store',
+        }],
+      });
+      renderPass.end();
+      gpu.device.queue.submit([commandEncoder.finish()]);
+    }
+  }, {
+    canvas: document.querySelector("canvas") as HTMLCanvasElement
+  });
 })();

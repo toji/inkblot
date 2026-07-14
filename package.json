@@ -11,8 +11,8 @@
     "build": "tsc"
   },
   "devDependencies": {
-    "@webgpu/types": "^0.1.70",
-    "typescript": "^5.9.3"
+    "@types/web": "^0.0.352",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "gl-matrix": "^4.0.0-beta.2"
